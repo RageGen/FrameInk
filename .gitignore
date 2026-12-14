@@ -1,0 +1,30 @@
+# Build products and local compilers
+/build/
+/toolchain/
+/FrameInk-v*/
+/Release/
+*.exe
+*.dll
+*.pdb
+*.zip
+*.tar.xz
+*.obj
+*.lib
+*.a
+
+# Editors and local configuration
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+.env
+.env.*
+*.pfx
+*.key
+*.log
+*.dmp
+Thumbs.db
+Desktop.ini
+.DS_Store
+/dist/
