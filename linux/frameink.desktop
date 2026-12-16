@@ -1,0 +1,25 @@
+[Desktop Entry]
+Type=Application
+Name=FrameInk
+Comment=Capture and annotate screenshots
+Comment[ru]=Снимки экрана и разметка
+Exec=frameink
+Icon=frameink
+Terminal=false
+Categories=Graphics;Utility;
+Actions=Region;Window;Monitor;
+
+[Desktop Action Region]
+Name=Region
+Name[ru]=Область
+Exec=frameink --region
+
+[Desktop Action Window]
+Name=Window
+Name[ru]=Окно
+Exec=frameink --window
+
+[Desktop Action Monitor]
+Name=Monitor
+Name[ru]=Монитор
+Exec=frameink --monitor
