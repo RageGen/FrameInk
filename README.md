@@ -18,6 +18,10 @@ Capture a region, window or screen. Add arrows, numbered steps and redactions di
 
 Left-click the tray icon for another capture. Right-click for capture modes, Settings or Exit. To uninstall the installed edition, run Setup again and choose **No** at the update prompt.
 
+## Customize shortcuts
+
+Open **Settings** from the tray or press **Ctrl+,** during capture. Click the current shortcut and press a new combination with Ctrl or Alt, or a function key such as F8. Esc stops recording. Delete or **Disable** turns off a shortcut while keeping the capture mode in the tray. **Restore defaults** resets all three bindings. Resolve duplicate or unavailable shortcuts before saving.
+
 ## Capture controls
 
 | Shortcut | Action |

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading.Tasks;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
@@ -32,11 +33,11 @@ static partial class Ink {
 #if !PORTABLE
     [DllImport("Ink.dll")] static extern void seal(IntPtr data,IntPtr stride,int w,int h);
 #endif
-    public static int count;
+    public static int count,sequence,lastAction;
     public static List<string> labels=new List<string>();
     public static void Change(int op,Mark m) {
         if(op==0) labels.Clear();
-        count=edit(op,m);
+        count=edit(op,m);sequence++;lastAction=op;
     }
     public static readonly Color[] palette={Color.FromArgb(237,49,73),Color.RoyalBlue,Color.SeaGreen,Color.BlueViolet,Color.White,Color.Black,Color.FromArgb(255,221,0),Color.DarkOrange,Color.DeepSkyBlue,Color.HotPink,Color.LimeGreen};
     public static int NextStep(){
@@ -46,7 +47,7 @@ static partial class Ink {
         }
         return 1;
     }
-    public static void Draw(Graphics g,Mark m) {
+    public static void Draw(Graphics g,Mark m,string[] text=null) {
         if(m.kind==19){
             string title=m.label.ToString(System.Globalization.CultureInfo.InvariantCulture);
             Color color=palette[m.u];
@@ -89,7 +90,7 @@ static partial class Ink {
                 case 2: g.DrawRectangle(pen,r); break;
                 case 3:
                     using(var font=new Font("Segoe UI",20,FontStyle.Bold,GraphicsUnit.Pixel)) {
-                        string s=labels[m.label];
+                        string s=text==null?labels[m.label]:text[m.label];
                         var size=g.MeasureString(s,font);
                         g.FillRectangle(Brushes.White,m.x,m.y,size.Width,size.Height);
                         g.DrawString(s,font,Brushes.Black,m.x,m.y);
@@ -108,23 +109,6 @@ static partial class Ink {
 #if !PORTABLE
     [DllImport("Ink.dll")] static extern void filter(IntPtr data,IntPtr stride,UIntPtr w,UIntPtr h,UIntPtr size,int pixelate);
 #endif
-    public static Bitmap Render(Bitmap frame,Rectangle area) {
-        Bitmap result=frame.Clone(area,PixelFormat.Format32bppArgb);
-        for(int i=0;i<count;i++) {
-            Mark m=command((UIntPtr)(uint)i);
-            if(m.kind==11||m.kind==12){
-                Rectangle r=Rectangle.Intersect(m.Rect,new Rectangle(Point.Empty,result.Size));
-                if(r.Width<=0||r.Height<=0)continue;
-                var part=result.LockBits(r,ImageLockMode.ReadWrite,PixelFormat.Format32bppArgb);
-                try {filter(part.Scan0,(IntPtr)part.Stride,(UIntPtr)(uint)r.Width,(UIntPtr)(uint)r.Height,(UIntPtr)(uint)m.label,m.kind==12?1:0);}
-                finally {result.UnlockBits(part);}
-            } else using(Graphics g=Graphics.FromImage(result))Draw(g,m);
-        }
-        var data=result.LockBits(new Rectangle(Point.Empty,result.Size),ImageLockMode.ReadWrite,PixelFormat.Format32bppArgb);
-        try { seal(data.Scan0,(IntPtr)data.Stride,result.Width,result.Height); }
-        finally { result.UnlockBits(data); }
-        return result;
-    }
 }
 
 partial class Studio:Form {
@@ -154,7 +138,7 @@ partial class Studio:Form {
     static readonly string DefaultPngFolder=DefaultFolder(Pictures,null);
     string folder=Read("SaveFolder",DefaultFolder(Pictures,Read("Folder","")));
     string[] modes={"Region","Window","Monitor"};
-    Keys[] keys={Keys.Control|Keys.Shift|Keys.D4,Keys.Control|Keys.Shift|Keys.D5,Keys.Control|Keys.Shift|Keys.D6};
+    Keys[] keys=(Keys[])defaults.Clone();
     ToolStripMenuItem[] entries=new ToolStripMenuItem[3];
     bool[] registered=new bool[3];
     NotifyIcon tray=new NotifyIcon();
@@ -215,7 +199,7 @@ partial class Studio:Form {
         for(int i=0;i<3;i++) {
             int id=i;
             Keys parsed;
-            if(Enum.TryParse(Read(modes[i],keys[i].ToString()),out parsed)) keys[i]=parsed;
+            if(Enum.TryParse(Read(modes[i],keys[i].ToString()),out parsed)&&(parsed==Keys.None||ValidShortcut(parsed)))keys[i]=parsed;
             entries[i]=(ToolStripMenuItem)menu.Items.Add(modes[i],null,delegate{Begin(id);});
         }
         menu.Items.Add(new ToolStripSeparator());
@@ -256,16 +240,16 @@ partial class Studio:Form {
         tray.Dispose();
     }
     void Notice(string s) {tray.ShowBalloonTip(2300,"FrameInk",s,ToolTipIcon.Info);}
-    string KeyName(Keys k) {return new KeysConverter().ConvertToString(k);}
+    string KeyName(Keys k) {return k==Keys.None?Lang.T("Disabled"):new KeysConverter().ConvertToString(k).Replace("+"," + ");}
     void Register() {
         string failed="";
-        for(int i=0;i<3;i++) UnregisterHotKey(Handle,100+i);
-        for(int i=0;i<3;i++) {
-            Keys k=keys[i];
-            uint mods=16384u | ((k&Keys.Alt)!=0?1u:0u) | ((k&Keys.Control)!=0?2u:0u) | ((k&Keys.Shift)!=0?4u:0u);
-            registered[i]=RegisterHotKey(Handle,100+i,mods,(uint)(k&Keys.KeyCode));
-            entries[i].Text=Lang.T(modes[i])+"    "+KeyName(k)+(registered[i]?"":Lang.T(" (unavailable)"));
-            if(!registered[i]) failed+=entries[i].Text+"\n";
+        SuspendShortcuts();
+        for(int i=0;i<3;i++){
+            bool enabled=keys[i]!=Keys.None;
+            registered[i]=enabled&&TryBind(100+i,keys[i]);
+            bool conflict=enabled&&!registered[i];
+            entries[i].Text=Lang.T(modes[i])+"    "+KeyName(keys[i])+(conflict?Lang.T(" (unavailable)"):"");
+            if(conflict)failed+=entries[i].Text+"\n";
         }
         if(failed!="") MessageBox.Show(failed+Lang.T("Another app or Windows may own this shortcut. Use the tray or change Settings."),"FrameInk");
     }
@@ -385,6 +369,7 @@ partial class Studio:Form {
     Form activeSettings;
     Action<Form> settingsProbe=null;
     void Settings(){
+        if(exporting)return;
         if(activeSettings!=null){activeSettings.Activate();return;}
         bool pending=timer.Enabled;
         if(pending)timer.Stop();
@@ -392,11 +377,13 @@ partial class Studio:Form {
         string previous=theme;
         try {
             Theme();
-            if(ShowPreferences()){
-                if(settingsProbe==null)Register();
-            } else theme=previous;
+            SuspendShortcuts();
+            if(!ShowPreferences())theme=previous;
+
+
         } finally {
             activeSettings=null;
+            if(settingsProbe==null&&!IsDisposed)Register();
             Theme();
             busy=frame!=null||pending;
             if(preview!=null)LayoutBar();else if(frame!=null)PositionPicker();
@@ -406,24 +393,14 @@ partial class Studio:Form {
     }
     bool ShowPreferences(){
         var work=Screen.FromPoint(MousePosition).WorkingArea;
-        using(Form f=new Form{Icon=this.Icon,Text=Lang.T("FrameInk settings"),Font=Font,StartPosition=FormStartPosition.Manual,Location=work.Location,AutoScaleMode=AutoScaleMode.None,TopMost=Visible,ShowInTaskbar=!Visible,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,BackColor=surface,ForeColor=ink,ClientSize=new Size(566,594),AutoScroll=true}) {
+        using(var f=new PreferencesWindow{Icon=this.Icon,Text=Lang.T("FrameInk settings"),Font=Font,StartPosition=FormStartPosition.Manual,Location=work.Location,AutoScaleMode=AutoScaleMode.None,TopMost=Visible,ShowInTaskbar=!Visible,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,BackColor=surface,ForeColor=ink,ClientSize=new Size(566,594),AutoScroll=true}) {
             activeSettings=f;
             Keys[] next=(Keys[])keys.Clone();
             var heading=Caption("Capture shortcuts",24,19);
             heading.Font=new Font("Segoe UI Semibold",13);
             f.Controls.Add(heading);
-            f.Controls.Add(Caption("Select a shortcut and press a new key combination with Ctrl or Alt.",24,52));
-            for(int i=0;i<3;i++){
-                int j=i;
-                f.Controls.Add(Caption(modes[i],24,89+i*36));
-                var input=new TextBox{ReadOnly=true,AccessibleName=Lang.T(modes[i])+Lang.T(" shortcut"),Text=KeyName(next[i]),Bounds=new Rectangle(205,86+i*36,333,30),BackColor=surface,ForeColor=ink};
-                input.KeyDown+=delegate(object s,KeyEventArgs e){
-                    if(e.KeyCode==Keys.Tab||e.KeyCode==Keys.Escape)return;
-                    e.SuppressKeyPress=true;
-                    if((e.Control||e.Alt)&&e.KeyCode!=Keys.ControlKey&&e.KeyCode!=Keys.Menu&&e.KeyCode!=Keys.ShiftKey){next[j]=e.KeyData;input.Text=KeyName(e.KeyData);}
-                };
-                f.Controls.Add(input);
-            }
+            var ok=new Button{Text=Lang.T("Save changes"),Name="SaveSettings",Bounds=new Rectangle(421,533,117,38),FlatStyle=FlatStyle.Flat,BackColor=accent,ForeColor=surface};
+            BuildShortcuts(f,next,ok);
             f.Controls.Add(Caption("Save PNG files to",24,200));
             var path=new TextBox{Text=folder,AccessibleName=Lang.T("PNG folder"),Bounds=new Rectangle(24,226,408,28),BackColor=surface,ForeColor=ink};
             f.Controls.Add(path);
@@ -447,7 +424,7 @@ partial class Studio:Form {
             f.Controls.Add(Caption("Language",24,445));f.Controls.Add(language);
             var notices=new CheckBox{Text=Lang.T("Show notifications after copy or save"),Checked=feedback,AutoSize=true,Location=new Point(24,490)};
             f.Controls.AddRange(new Control[]{Caption("Theme",24,321),themeBox,Caption("Capture delay (s)",295,321),wait,Caption("Ink color",24,361),palette,Caption("Stroke width (px)",295,361),width,Caption("Blur radius (px)",24,401),radius,Caption("Block size (px)",295,401),pixels,notices});
-            var ok=new Button{Text=Lang.T("Save changes"),Bounds=new Rectangle(421,533,117,38),FlatStyle=FlatStyle.Flat,BackColor=accent,ForeColor=surface};
+
             var cancel=new Button{Text=Lang.T("Cancel"),DialogResult=DialogResult.Cancel,Bounds=new Rectangle(300,533,105,38),FlatStyle=FlatStyle.Flat};
             f.Controls.Add(ok);f.Controls.Add(cancel);f.CancelButton=cancel;
             foreach(int y in new[]{264,523}){
@@ -455,7 +432,9 @@ partial class Studio:Form {
                 f.Controls.Add(rule);
             }
             ok.Click+=delegate{
-                if((!Directory.Exists(path.Text)&&path.Text!=DefaultPngFolder)||new HashSet<Keys>(next).Count!=3){MessageBox.Show(f,Lang.T("Choose an existing folder and three distinct shortcuts."));return;}
+                string issue=ShortcutProblem(next,settingsProbe==null);
+                if(issue!=""){MessageBox.Show(f,issue);return;}
+                if(!Directory.Exists(path.Text)&&path.Text!=DefaultPngFolder){MessageBox.Show(f,Lang.T("Choose an existing folder."));return;}
                 folder=path.Text;keys=next;theme=themes[themeBox.SelectedIndex];tone=palette.SelectedIndex;
                 blur=(int)radius.Value;block=(int)pixels.Value;stroke=(int)width.Value;delay=(int)wait.Value;feedback=notices.Checked;
                 SaveStyle();
@@ -490,7 +469,7 @@ partial class Studio:Form {
     }
 
     void Begin(int id) {
-        if(busy)return;
+        if(busy||exporting)return;
         busy=true;mode=id;menu.Close();timer.Interval=240+delay*1000;timer.Start();
     }
     Rectangle Local(Rectangle r) {r.Offset(-desktop.X,-desktop.Y);return Rectangle.Intersect(new Rectangle(Point.Empty,desktop.Size),r);}
@@ -528,7 +507,7 @@ partial class Studio:Form {
         } catch(Exception ex) {Finish();MessageBox.Show(Lang.T("Desktop capture unavailable. ")+ex.Message,"FrameInk");}
     }
     void ReturnToSelection(){
-        drag=0;Capture=false;tool=0;
+        CancelPreview();drag=0;Capture=false;tool=0;
         if(toolPopup.Visible)toolPopup.Close();
         field.Hide();field.Clear();bar.Hide();
         preview.Dispose();preview=null;
@@ -539,7 +518,7 @@ partial class Studio:Form {
         PositionPicker();Invalidate();
     }
     void Finish() {
-        drag=0;Capture=false;area=Rectangle.Empty;
+        CancelPreview();drag=0;Capture=false;area=Rectangle.Empty;
         if(toolPopup.Visible)toolPopup.Close();
         Hide();picker.Hide();bar.Hide();field.Hide();field.Clear();
         if(frame!=null)frame.Dispose();
@@ -594,13 +573,6 @@ partial class Studio:Form {
         }
         bar.ResumeLayout();bar.Show();Cursor=tool==0?Cursors.SizeAll:Cursors.Cross;
     }
-    void RefreshCrop() {
-        if(area.Width<1||area.Height<1)return;
-        if(preview!=null)preview.Dispose();
-        picker.Hide();lastRegion=area;lastRegion.Offset(desktop.Location);
-        preview=Ink.Render(frame,area);
-        LayoutBar();Invalidate();
-    }
     Point Relative(Point p){return new Point(p.X-area.X,p.Y-area.Y);}
     Point end;
     void HighlightTarget(Graphics g){
@@ -626,11 +598,23 @@ partial class Studio:Form {
     protected override void OnPaint(PaintEventArgs e) {
         if(frame==null)return;
         var g=e.Graphics;
-        g.DrawImageUnscaled(frame,0,0);
-        using(var dim=new SolidBrush(Color.FromArgb(133,9,16,27)))g.FillRectangle(dim,ClientRectangle);
+        var dirty=Rectangle.Intersect(e.ClipRectangle,new Rectangle(Point.Empty,frame.Size));
+        if(dirty.Width<=0||dirty.Height<=0)return;
+        g.DrawImage(frame,dirty,dirty,GraphicsUnit.Pixel);
+        using(var dim=new SolidBrush(Color.FromArgb(133,9,16,27)))g.FillRectangle(dim,dirty);
         if(area.Width>0&&area.Height>0){
-            if(preview==null||drag==2||drag==4)g.DrawImage(frame,area,area,GraphicsUnit.Pixel);
-            else g.DrawImageUnscaled(preview,area.Location);
+            if(preview==null||drag==2||drag==4){
+                var part=Rectangle.Intersect(dirty,area);
+                if(part.Width>0&&part.Height>0)g.DrawImage(frame,part,part,GraphicsUnit.Pixel);
+            }
+            else {
+                var part=Rectangle.Intersect(dirty,area);
+                if(part.Width>0&&part.Height>0){
+                    var source=part;source.Offset(-area.X,-area.Y);
+                    if(!pendingPreview&&!failedPreview)g.DrawImage(preview,part,source,GraphicsUnit.Pixel);
+                    PaintPending(g);
+                }
+            }
             if(drag==3){
                 var state=g.Save();g.SetClip(area);g.TranslateTransform(area.X,area.Y);
                 Ink.Draw(g,Styled(Relative(start),Relative(end)));g.Restore(state);
@@ -668,7 +652,7 @@ partial class Studio:Form {
         }
     }
     protected override void OnMouseDown(MouseEventArgs e) {
-        if(frame==null||e.Button!=MouseButtons.Left)return;
+        if(frame==null||exporting||queuedExport!=null||e.Button!=MouseButtons.Left)return;
         Commit();Focus();pointer=start=end=e.Location;
         if(preview==null) {
             if(mode==0){drag=1;picker.Hide();area=Rectangle.Empty;Capture=true;Invalidate();}
@@ -751,6 +735,7 @@ partial class Studio:Form {
         else Export(id==9,false);
     }
     protected override bool ProcessCmdKey(ref Message msg,Keys key){
+        if(exporting)return true;
         if(key==(Keys.Control|Keys.Oemcomma)&&drag==0){Settings();return true;}
         if(key==Keys.Escape){
             if(preview!=null)ReturnToSelection();
@@ -763,7 +748,7 @@ partial class Studio:Form {
             return base.ProcessCmdKey(ref msg,key);
         }
 
-        if(drag!=0)return true;
+        if(drag!=0||queuedExport!=null)return true;
         if(preview==null){
             if(key==Keys.Oemtilde){area=MonitorAt(pointer);RefreshCrop();return true;}
             int action=Array.IndexOf(new[]{Keys.D1,Keys.D2,Keys.D3,Keys.Space,Keys.L,Keys.Z,Keys.G,Keys.Oemcomma,Keys.Escape,Keys.F1},key);
@@ -792,25 +777,56 @@ partial class Studio:Form {
         }
         return base.ProcessCmdKey(ref msg,key);
     }
-    void Export(bool copy,bool choose){
-        while(true){
-            try{
-                string path=Path.Combine(folder,"FrameInk-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+".png");
-                if(copy) Clipboard.SetDataObject(new DataObject(DataFormats.Bitmap,preview),true,8,80);
-                else{
-                    if(choose)using(var dialog=new SaveFileDialog{Filter=Lang.T("PNG image")+"|*.png",InitialDirectory=folder,FileName=Path.GetFileName(path)}){
-                        if(dialog.ShowDialog(this)!=DialogResult.OK)return;
-                        path=dialog.FileName;
+    bool exporting;
+    async void Export(bool copy,bool choose){
+        if(exporting||preview==null)return;
+        if(failedPreview){RefreshCrop();if(failedPreview)return;}
+        if(pendingPreview){
+            queuedExport=delegate{Export(copy,choose);};
+            bar.Enabled=false;
+            return;
+        }
+        exporting=true;bar.Enabled=false;UseWaitCursor=true;
+        int version=revision;
+        try{
+            while(version==revision&&!IsDisposed){
+                try{
+                    string path=Path.Combine(folder,"FrameInk-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+".png");
+                    if(copy){
+                        // Clipboard access stays on the STA. Yield between attempts.
+                        var data=new DataObject(DataFormats.Bitmap,preview);
+                        for(int attempt=0;;attempt++){
+                            try{Clipboard.SetDataObject(data,true,0,0);break;}
+                            catch(ExternalException){if(attempt>=8)throw;}
+                            await Task.Delay(80);
+                            if(version!=revision||IsDisposed)return;
+                        }
+                    }else{
+                        if(choose)using(var dialog=new SaveFileDialog{Filter=Lang.T("PNG image")+"|*.png",InitialDirectory=folder,FileName=Path.GetFileName(path)}){
+                            if(dialog.ShowDialog(this)!=DialogResult.OK||version!=revision)return;
+                            path=dialog.FileName;
+                        }
+                        using(var image=(Bitmap)preview.Clone()){
+                            await Task.Run(delegate{
+                                if(!choose)Directory.CreateDirectory(Path.GetDirectoryName(path));
+                                using(var stream=new FileStream(path,choose?FileMode.Create:FileMode.CreateNew,FileAccess.Write))
+                                    image.Save(stream,ImageFormat.Png);
+                            });
+                        }
                     }
-                    if(!choose)Directory.CreateDirectory(folder);
-                    using(var stream=new FileStream(path,choose?FileMode.Create:FileMode.CreateNew,FileAccess.Write))preview.Save(stream,ImageFormat.Png);
+                    if(version!=revision||IsDisposed)return;
+                    Finish();if(feedback)Notice(copy?Lang.T("Copied. Paste with Ctrl+V."):Lang.T("Saved ")+path);return;
+                }catch(Exception ex){
+                    if(version!=revision||IsDisposed)return;
+                    if(MessageBox.Show(this,ex.Message+"\n"+Lang.T("Retry or cancel to continue editing. Ctrl+Shift+S opens Save As."),"FrameInk",MessageBoxButtons.RetryCancel)!=DialogResult.Retry)return;
                 }
-                Finish();if(feedback)Notice(copy?Lang.T("Copied. Paste with Ctrl+V."):Lang.T("Saved ")+path);return;
-            } catch(Exception ex){
-                if(MessageBox.Show(this,ex.Message+"\n"+Lang.T("Retry or cancel to continue editing. Ctrl+Shift+S opens Save As."),"FrameInk",MessageBoxButtons.RetryCancel)!=DialogResult.Retry)return;
             }
+        }finally{
+            exporting=false;
+            if(!IsDisposed){UseWaitCursor=false;bar.Enabled=true;}
         }
     }
+
     [STAThread] static void Main(string[] args){
         SetProcessDpiAwarenessContext((IntPtr)(-4));
         Lang.Select(Read("Language","system"));
@@ -825,7 +841,15 @@ partial class Studio:Form {
             }
             Console.WriteLine("Tray exit passed");return;
         }
-        if(args.Length>0&&args[0]=="--test"){Test();return;}
+        if(args.Length>0&&args[0]=="--test"){
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            using(var host=new Control()){
+                host.CreateControl();
+                host.BeginInvoke((MethodInvoker)delegate{try{Test();}finally{Application.ExitThread();}});
+                Application.Run();
+            }
+            return;
+        }
 #endif
         bool first;
         using(var mutex=new System.Threading.Mutex(true,"Local\\FrameInkApp",out first)){

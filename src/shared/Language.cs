@@ -17,6 +17,18 @@ static class Lang {
         return Russian&&Translations.TryGetValue(english,out localized)?localized:english;
     }
     static readonly Dictionary<string,string> Translations=new Dictionary<string,string>{
+        {"Disabled","Отключено"},
+        {"Disable","Отключить"},
+        {"Restore defaults","Сбросить сочетания"},
+        {"Choose an existing folder.","Выберите существующую папку."},
+        {"Press keys…","Нажмите клавиши…"},
+        {"Processing…","Обработка…"},
+        {"Preview failed","Ошибка предпросмотра"},
+        {"Choose different shortcuts.","Выберите разные сочетания."},
+        {"Unavailable. Choose another shortcut or disable it.","Занято. Измените или отключите."},
+        {"Press keys now. Esc cancels. Delete disables.","Нажмите клавиши. Esc — отмена, Delete — отключить."},
+        {"Click a shortcut to change it. Use Ctrl, Alt or a function key.","Выберите сочетание. Используйте Ctrl, Alt или клавиши F1–F11."},
+        {"Use Ctrl, Alt, a function key or Print Screen.","Используйте Ctrl, Alt, F1–F11 или Print Screen."},
         {"Region","Область"},
         {"Window","Окно"},
         {"Monitor","Монитор"},

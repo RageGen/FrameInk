@@ -30,3 +30,9 @@ Language check — On Russian and English Windows, verify first launch, change t
 ## Stability regression suite
 
 The build runs a tray exit test in its own process, then tests closing Style via an outside click, cancelling a drag before button release, 120 synthetic editing sessions, 600 menu openings with mixed close reasons and 300 item clicks, and four 3840 × 2160 effect renders. Test menu changes stay in memory. The runner samples GDI and USER counts after warmup and at the end. Real desktop capture, global shortcuts, clipboard sharing and monitor changes still need the manual checks above.
+
+## Responsiveness and shortcuts
+
+The integration tests require a Windows desktop that permits RegisterHotKey. They briefly reserve Ctrl+Alt+Shift+F23 and release it in a finally block. The tests cover duplicate assignments, disabling multiple shortcuts, restoring defaults, cancelling key capture and detecting an unavailable shortcut. They do not write personal hotkey settings.
+
+The 4K benchmark times how long the UI handler takes to return after requesting blur and PNG export. It does not measure total background rendering time. The tests exercise cancellation, rapid consecutive edits, applying a new mark over a completed blur, and saving a pending redaction. Use the manual acceptance checks above for physical monitors, clipboard behavior and installation.

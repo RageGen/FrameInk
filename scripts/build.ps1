@@ -14,20 +14,20 @@ Add-Type -AssemblyName System.Drawing
 if($LASTEXITCODE){throw 'Icon compiler failed'}
 ./build/IconArt.exe
 if($LASTEXITCODE){throw 'Icon rendering failed'}
-& $csc /nologo /codepage:65001 /warnaserror+ /resource:build/tray.png,tray.png /platform:x64 /define:TEST /out:build/Test.exe .\tests\Tests.cs .\tests\StressTests.cs .\src\app\FrameInk.cs .\src\app\Toolbar.cs .\src\app\Appearance.cs .\src\app\Selection.cs .\src\shared\Language.cs .\src\shared\VersionInfo.cs
+& $csc /nologo /codepage:65001 /warnaserror+ /resource:build/tray.png,tray.png /platform:x64 /define:TEST /out:build/Test.exe .\tests\Tests.cs .\tests\StressTests.cs .\src\app\FrameInk.cs .\src\app\Preview.cs .\src\app\Shortcuts.cs .\src\app\Toolbar.cs .\src\app\Appearance.cs .\src\app\Selection.cs .\src\shared\Language.cs .\src\shared\VersionInfo.cs
 if($LASTEXITCODE){throw 'Test build failed'}
 ./build/Test.exe --exit-test
 if($LASTEXITCODE){throw 'Tray exit failed'}
 ./build/Test.exe --test
 if($LASTEXITCODE){throw 'Integration tests failed'}
 Copy-Item build/Ink.dll build/native-release/Ink.dll -Force
-& $csc /nologo /codepage:65001 /warnaserror+ /target:winexe /platform:x64 /optimize+ /resource:build/tray.png,tray.png /win32icon:build/app.ico /out:build/native-release/FrameInk.exe .\src\app\FrameInk.cs .\src\app\Toolbar.cs .\src\app\Appearance.cs .\src\app\Selection.cs .\src\shared\Language.cs .\src\shared\VersionInfo.cs
+& $csc /nologo /codepage:65001 /warnaserror+ /target:winexe /platform:x64 /optimize+ /resource:build/tray.png,tray.png /win32icon:build/app.ico /out:build/native-release/FrameInk.exe .\src\app\FrameInk.cs .\src\app\Preview.cs .\src\app\Shortcuts.cs .\src\app\Toolbar.cs .\src\app\Appearance.cs .\src\app\Selection.cs .\src\shared\Language.cs .\src\shared\VersionInfo.cs
 if($LASTEXITCODE){throw 'Application build failed'}
 & $csc /nologo /codepage:65001 /warnaserror+ /target:winexe /platform:x64 /win32icon:build/app.ico /resource:build/native-release/Ink.dll,Ink.dll /resource:build/native-release/FrameInk.exe,FrameInk.exe /out:dist/FrameInk-Setup.exe .\src\installer\Setup.cs .\src\shared\Language.cs .\src\shared\VersionInfo.cs
 if($LASTEXITCODE){throw 'Setup build failed'}
 New-Item -ItemType Directory -Force build/solo | Out-Null
 if(Test-Path build/solo/Ink.dll){throw 'Standalone tests require a DLL-free folder'}
-$files='.\src\app\FrameInk.cs','.\src\app\Toolbar.cs','.\src\app\Appearance.cs','.\src\app\Selection.cs','.\src\shared\Language.cs','.\src\shared\VersionInfo.cs','.\src\portable\PortableInk.cs'
+$files='.\src\app\FrameInk.cs','.\src\app\Preview.cs','.\src\app\Shortcuts.cs','.\src\app\Toolbar.cs','.\src\app\Appearance.cs','.\src\app\Selection.cs','.\src\shared\Language.cs','.\src\shared\VersionInfo.cs','.\src\portable\PortableInk.cs'
 & $csc /nologo /codepage:65001 /warnaserror+ /optimize+ /resource:build/tray.png,tray.png /platform:x64 '/define:TEST;PORTABLE' /out:build/solo/Test.exe .\tests\Tests.cs .\tests\StressTests.cs @files
 if($LASTEXITCODE){throw 'Standalone test build failed'}
 ./build/solo/Test.exe --exit-test

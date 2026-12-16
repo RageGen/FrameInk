@@ -31,7 +31,94 @@ partial class Studio {
                 File.WriteAllText("build/"+name+".sha256",BitConverter.ToString(sha.ComputeHash(stream.ToArray())));
         }
     }
+    static void WaitForUI(Func<bool> ready){
+        var watch=System.Diagnostics.Stopwatch.StartNew();
+        while(!ready()){
+            if(watch.ElapsedMilliseconds>15000)throw new Exception("UI timed out");
+            Application.DoEvents();System.Threading.Thread.Sleep(1);
+        }
+    }
+    static void TestRecorder(PreferencesWindow f){
+        var first=(Button)f.Controls["Shortcut0"];
+        var second=(Button)f.Controls["Shortcut1"];
+        var save=f.Controls["SaveSettings"];
+        var reset=(Button)f.Controls["ResetShortcuts"];
+        reset.PerformClick();
+        string old=first.Text;
+        first.PerformClick();f.Record(Keys.A);
+        if(save.Enabled)throw new Exception("Unmodified letter accepted");
+        f.Record(Keys.Escape);
+        if(!save.Enabled||old!=first.Text)throw new Exception("Cancel shortcut");
+        first.PerformClick();f.Record(Keys.F8);
+        if(first.Text!="F8"||!save.Enabled)throw new Exception("Function key");
+        second.PerformClick();f.Record(Keys.F8);
+        if(save.Enabled)throw new Exception("Duplicate shortcuts accepted");
+        ((Button)f.Controls["Disable1"]).PerformClick();
+        first.PerformClick();f.Record(Keys.Delete);
+        if(!save.Enabled||first.Text!=Lang.T("Disabled")||first.Text!=second.Text)throw new Exception("Disable shortcuts");
+        reset.PerformClick();
+        if(first.Text!=old||!save.Enabled)throw new Exception("Restore defaults");
+    }
+    static void ResponseTest(){
+        using(var app=new Studio(true)){
+            app.Opacity=0;app.Show();
+            app.desktop=app.testScreen=new Rectangle(0,0,3840,2160);
+            app.area=app.desktop;
+            app.frame=new Bitmap(3840,2160,PixelFormat.Format32bppRgb);
+            using(var g=Graphics.FromImage(app.frame))g.Clear(Color.White);
+            app.RefreshCrop();
+            var effect=new Mark(11,Point.Empty,new Point(3840,2160));effect.label=16;
+            Ink.Change(1,effect);
+            bool processed=false;
+            app.BeginInvoke((MethodInvoker)delegate{processed=true;});
+            var watch=System.Diagnostics.Stopwatch.StartNew();
+            app.RefreshCrop();
+            long blocked=watch.ElapsedMilliseconds;
+            Application.DoEvents();
+            Console.WriteLine("4K blur UI handler: {0} ms",blocked);
+            if(!processed||blocked>200)throw new Exception("4K blur blocked input");
+            WaitForUI(()=>!app.rendering);
+            Ink.Change(1,new Mark(4,new Point(5,5),new Point(30,30)));
+            app.RefreshCrop();
+            if(app.rendering)throw new Exception("Adding a highlight replayed a completed blur");
+            using(var reference=Ink.Render(app.frame,app.area)){
+                if(reference.GetPixel(15,15)!=app.preview.GetPixel(15,15))throw new Exception("Incremental render mismatch");
+            }
+            Ink.Change(1,effect);app.RefreshCrop();
+            string dir=Path.Combine(Path.GetFullPath("build"),"response-"+Guid.NewGuid());
+            app.folder=dir;app.feedback=false;
+            Ink.Change(1,new Mark(5,new Point(1,1),new Point(64,64)));
+            app.RefreshCrop();
+            app.Export(false,false);
+            if(Directory.Exists(dir))throw new Exception("Saved stale preview");
+            app.ReturnToSelection();
+            WaitForUI(()=>!app.rendering);
+            if(app.preview!=null||Directory.Exists(dir))throw new Exception("Stale render after cancel");
+            app.area=app.desktop;
+            app.RefreshCrop();
+            watch.Restart();
+            app.Export(false,false);
+            Console.WriteLine("4K PNG save handler: {0} ms",watch.ElapsedMilliseconds);
+            if(!app.Visible)throw new Exception("4K PNG save did not yield to input");
+            WaitForUI(()=>!app.exporting&&!app.rendering&&!app.pendingPreview);if(app.Visible||!Directory.Exists(dir))throw new Exception("Save did not finish");
+            foreach(var file in Directory.GetFiles(dir,"*.png"))File.Delete(file);
+            Directory.Delete(dir);
+            app.Show();app.frame=new Bitmap(1000,900);
+            app.area=new Rectangle(0,0,1000,900);app.RefreshCrop();
+            Ink.Change(1,effect);app.RefreshCrop();
+            Ink.Change(1,new Mark(5,new Point(5,5),new Point(100,100)));app.RefreshCrop();
+            app.Export(false,false);
+            WaitForUI(()=>!app.exporting&&!app.rendering&&!app.pendingPreview);if(app.Visible||!Directory.Exists(dir))throw new Exception("Save did not finish");
+            var output=Directory.GetFiles(dir,"*.png");
+            if(output.Length!=1)throw new Exception("Queued export count");
+            using(var png=new Bitmap(output[0]))if(png.GetPixel(20,20).ToArgb()!=Color.Black.ToArgb())throw new Exception("Stale export");
+            File.Delete(output[0]);Directory.Delete(dir);
+            Console.WriteLine("Queued PNG, redaction and cancellation passed");
+            app.Finish();app.tray.Dispose();
+        }
+    }
     static void Test(){
+        ResponseTest();
         ComparePixels();
         string root=Path.Combine(Path.GetFullPath("build"),"pictures-"+Guid.NewGuid());
         string destination=DefaultFolder(root,root);
@@ -40,7 +127,7 @@ partial class Studio {
             saver.feedback=false;
             saver.folder=destination;
             saver.preview=new Bitmap(20,10);
-            saver.Export(false,false);
+            saver.Export(false,false);WaitForUI(()=>!saver.exporting);
             var files=Directory.GetFiles(destination,"*.png");
             if(files.Length!=1)throw new Exception("Missing PNG");
             using(var png=new Bitmap(files[0]))if(png.Width!=20||png.Height!=10)throw new Exception("Invalid saved PNG");
@@ -163,6 +250,13 @@ partial class Studio {
             p.OnMouseDown(new MouseEventArgs(MouseButtons.Left,1,230,155,0));
             if(Ink.command((UIntPtr)1).label!=2)throw new Exception("Step branch");
             Console.WriteLine("Step placement and history passed");
+            Keys probeKey=Keys.Control|Keys.Alt|Keys.Shift|Keys.F23;
+            if(!p.TryBind(198,probeKey))throw new Exception("Cannot reserve temporary shortcut");
+            try{
+                if(p.ShortcutProblem(new[]{probeKey},true)=="")throw new Exception("Missed Windows hotkey collision");
+            }finally{UnregisterHotKey(p.Handle,198);}
+            if(p.ShortcutProblem(new[]{probeKey},true)!="")throw new Exception("Hotkey not released");
+            Console.WriteLine("Windows hotkey reservation and conflict checks passed");
             var frozen=p.frame;
             p.hidePanel=true;
             p.ProcessCmdKey(ref msg,Keys.Escape);
@@ -254,6 +348,8 @@ partial class Studio {
             int opened=0;bool missingName=false;bool languageSelector=false;
             string originalTheme=app.theme;
             app.settingsProbe=delegate(Form dialog){
+                TestRecorder((PreferencesWindow)dialog);
+                if(!dialog.Controls.ContainsKey("ResetShortcuts"))throw new Exception("No shortcut reset");
                 opened++;foreach(Control c in dialog.Controls)if(c.Name=="Language"&&((ComboBox)c).Items.Count==3)languageSelector=true;
                 foreach(Control c in dialog.Controls)
                     if(c is NumericUpDown&&String.IsNullOrEmpty(c.AccessibleName))missingName=true;
