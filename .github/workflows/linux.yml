@@ -16,16 +16,21 @@ jobs:
           python-version: '3.12'
       - run: |
           sudo apt-get update -qq
-          sudo apt-get install -y xvfb xauth weston libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libxkbcommon-x11-0 libegl1 libgl1 dbus-x11
+          sudo apt-get install -y xvfb xauth xdotool weston libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libxkbcommon-x11-0 libegl1 libgl1 dbus-x11
           python -m pip install -r linux/requirements.txt pyinstaller==6.16.0
       - name: X11 integration
         run: timeout 60 xvfb-run -a python linux/test_app.py
       - name: Bundle
         run: |
-          pyinstaller --noconfirm --onedir --name frameink --add-data docs/images/icon.png:. linux/frameink.py
+          pyinstaller --collect-submodules Xlib --noconfirm --onedir --name frameink --add-data docs/images/icon.png:. linux/frameink.py
           cp LICENSE linux/frameink.desktop linux/install.sh linux/README.md docs/images/icon.png dist/frameink/
           chmod +x dist/frameink/install.sh
+          HOME=$(mktemp -d) dist/frameink/install.sh
+          pip freeze > dist/frameink/dependencies.txt
+          mkdir -p dist/frameink/licenses
+          python -c "import pathlib,shutil,sysconfig; root=pathlib.Path(sysconfig.get_path('purelib')); [shutil.copytree(d, pathlib.Path('dist/frameink/licenses')/d.name) for d in root.glob('*.dist-info')]"
           timeout 30 xvfb-run -a dist/frameink/frameink --smoke
+          timeout 35 xvfb-run -a bash linux/test_binary.sh
       - name: Wayland integration
         run: |
           export XDG_RUNTIME_DIR=$(mktemp -d)
@@ -33,9 +38,12 @@ jobs:
           weston --backend=headless-backend.so --socket=wayland-test --width=1280 --height=800 --idle-time=0 &
           sleep 2
           timeout 60 dbus-run-session -- python linux/test_app.py
+          dbus-run-session -- python linux/test_portal.py
           timeout 30 dbus-run-session -- dist/frameink/frameink --smoke
       - run: tar -C dist -czf FrameInk-linux-x86_64.tar.gz frameink
       - uses: actions/upload-artifact@v4
         with:
           name: FrameInk-linux-x86_64
           path: FrameInk-linux-x86_64.tar.gz
+
+

@@ -94,6 +94,16 @@ class TestApp(unittest.TestCase):
         wait(lambda: self.host.editor is None)
         self.assertEqual(QImage(str(next(self.path.glob("*.png")))).size(),self.image.size())
 
+    def test_export_latest_render(self):
+        self.host.open_image(self.image,[],[],3)
+        e = self.host.editor
+        e.history.append(("D",QPoint(10,10),QPoint(120,120),"red",5,""))
+        e.render()
+        e.export("save")
+        wait(lambda: self.host.editor is None)
+        result = QImage(str(next(self.path.glob("*.png"))))
+        self.assertEqual(result.pixelColor(50,50),QColor("black"))
+
     def test_close(self):
         self.host.open_image(self.image,[],[],3)
         self.host.editor.close()

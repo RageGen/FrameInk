@@ -92,7 +92,8 @@ class Editor(QWidget):
         self.preview = QImage()
         self.worker = Renderer(self)
         self.worker.finished.connect(self.rendered)
-        self.pending = False
+        self.pending = self.rendering = self.closing = False
+        self.queued_export = None
         self.colors = [host.cfg.value("ink", "#ef414e"), host.cfg.value("marker", "#ffe441")]
         self.widths = {key: host.cfg.value("size"+key, default, int)
                        for key, default in zip("IBP", (4, 10, 14))}
@@ -111,6 +112,7 @@ class Editor(QWidget):
             self.choose(mode)
 
     def toolbar(self):
+        self.bar.setMinimumWidth(0)
         self.bar.clear()
         def add(label, fn, active=False, key=""):
             action = self.bar.addAction(self.tr(label))
@@ -174,6 +176,11 @@ class Editor(QWidget):
 
     def choose(self, mode):
         self.hover = QRect()
+        if mode in (1,2) and self.host.wayland and self.host.editor is self:
+            self.close()
+            from PySide6.QtCore import QTimer
+            QTimer.singleShot(50, lambda: self.host.capture(mode))
+            return
         if mode < 3:
             self.mode = mode
             self.toolbar()
@@ -193,27 +200,42 @@ class Editor(QWidget):
         self.toolbar()
 
     def render(self):
-        if self.worker.isRunning() or self.pending:
+        if self.rendering:
             self.pending = True
             self.worker.requestInterruption()
             return
         self.worker.source = self.source
         self.worker.crop = QRect(self.crop)
         self.worker.commands = self.history.copy()
+        self.rendering = True
         self.worker.start()
 
     def rendered(self):
+        self.rendering = False
+        if self.closing:
+            self.close()
+            return
+        if not self.crop:
+            self.pending = False
+            return
         if self.pending:
             self.pending = False
             self.render()
         elif self.worker.error:
+            self.preview = QImage()
             self.host.warn(self.worker.error)
         else:
             self.preview = self.worker.image
             self.update()
+            if self.queued_export:
+                kind, self.queued_export = self.queued_export, None
+                self.export(kind)
 
     def export(self, kind):
-        if self.worker.isRunning() or self.pending or self.preview.isNull():
+        if self.rendering:
+            self.queued_export = kind
+            return
+        if self.preview.isNull() or self.start is not None:
             return
         self.host.export(self.preview, kind)
 
@@ -337,6 +359,7 @@ class Editor(QWidget):
                 self.crop = self.hover = QRect()
                 self.start = None
                 self.preview = QImage()
+                self.queued_export = None
                 self.history.clear()
                 self.redo.clear()
                 self.scroll.show()
@@ -375,13 +398,14 @@ class Editor(QWidget):
             super().keyPressEvent(event)
 
     def closeEvent(self, event):
-        if self.worker.isRunning():
+        if self.rendering:
             self.worker.requestInterruption()
             self.pending = False
             self.hide()
-            self.worker.finished.connect(self.close)
+            self.closing = True
             event.ignore()
             return
         self.host.restore()
         self.deleteLater()
+
 

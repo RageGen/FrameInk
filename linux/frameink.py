@@ -9,6 +9,7 @@ from PySide6.QtGui import QIcon, QKeySequence, QImage
 from PySide6.QtWidgets import (QApplication, QDialog, QFormLayout, QPushButton, QVBoxLayout,
     QHBoxLayout, QLineEdit, QLabel, QComboBox, QSpinBox, QKeySequenceEdit, QFileDialog,
     QMessageBox, QMenu, QSystemTrayIcon, QWidget)
+from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from editor import Editor, MODES
 from desktop import Portal, snapshot, windows, Keys
 
@@ -59,6 +60,7 @@ class Launcher(QWidget):
         if not self.wayland and QApplication.platformName()=="xcb":
             try:
                 self.bind(self.shortcuts())
+                self.refresh()
             except Exception as exc:
                 self.warn(self.translate("Shortcut unavailable |Сочетание недоступно ")+str(exc))
 
@@ -238,11 +240,18 @@ class Launcher(QWidget):
                 if not name:
                     return
                 path = Path(name if name.lower().endswith(".png") else name+".png")
+            self.saving = self.editor
+            self.editor.setEnabled(False)
             self.writer.path = path
             self.writer.image = image
             self.writer.start()
 
     def saved(self):
+        if self.editor is not self.saving:
+            if self.writer.error:
+                self.warn(self.writer.error)
+            return
+        self.editor.setEnabled(True)
         if self.writer.error:
             self.warn(self.writer.error)
         elif self.editor:
@@ -260,6 +269,8 @@ class Launcher(QWidget):
 
 
 if __name__=="__main__":
+    if not os.getenv("WAYLAND_DISPLAY"):
+        os.environ.setdefault("QT_ENABLE_HIGHDPI_SCALING", "0")
     QApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
@@ -268,8 +279,43 @@ if __name__=="__main__":
     root = Path(__file__).resolve().parent
     icon = root/"icon.png"
     app.setWindowIcon(QIcon(str(icon if icon.exists() else root.parent/"docs/images/icon.png")))
-    launcher = Launcher()
     arg = sys.argv[1] if len(sys.argv)>1 else ""
+    server = QLocalServer()
+    if arg not in ("--edit","--smoke") and os.getenv("XDG_RUNTIME_DIR"):
+        socket_name = str(Path(os.environ["XDG_RUNTIME_DIR"])/"frameink-v1.sock")
+        client = QLocalSocket()
+        client.connectToServer(socket_name)
+        if client.waitForConnected(500):
+            client.write((arg+"\n").encode())
+            client.flush()
+            client.waitForBytesWritten(500)
+            client.disconnectFromServer()
+            sys.exit(0)
+        if client.error()==QLocalSocket.LocalSocketError.ConnectionRefusedError:
+            QLocalServer.removeServer(socket_name)
+        server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
+        server.listen(socket_name)
+    launcher = Launcher()
+
+    def incoming():
+        connection = server.nextPendingConnection()
+        def dispatch():
+            if not connection.canReadLine():
+                return
+            command = bytes(connection.readLine()).decode(errors="replace").strip()
+            connection.deleteLater()
+            if command in ARGS:
+                launcher.capture(ARGS.index(command))
+            elif not launcher.busy and not launcher.editor:
+                launcher.show()
+                launcher.raise_()
+                launcher.activateWindow()
+                if command=="--settings":
+                    launcher.settings()
+        connection.readyRead.connect(dispatch)
+        dispatch()
+
+    server.newConnection.connect(incoming)
     if arg in ARGS:
         launcher.capture(ARGS.index(arg))
     elif arg=="--edit" and len(sys.argv)>2 and not (image:=QImage(sys.argv[2])).isNull():
