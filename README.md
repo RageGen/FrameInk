@@ -1,101 +1,42 @@
-<img align="right" width="88" src="docs/images/icon.png" alt="FrameInk icon">
+<img align="right" width="88" src="linux/icon.png" alt="FrameInk">
 
-# FrameInk
+# FrameInk for Linux
 
-**Windows 11 x64 · English / Русский**
+Capture and annotate screenshots on X11 and Wayland. FrameInk runs in the background until you start a capture. Drag to select an area, draw on the frozen image, then copy it or save a PNG. The interface is available in English and Russian.
 
-Capture a region, window or screen. Add arrows, numbered steps and redactions directly over the frozen desktop, then copy the result or save a PNG.
+**[Download Linux v1.1](https://github.com/RageGen/FrameInk/releases/tag/linux-v1.1)** · [Installation and shortcuts](linux/README.md) · [Compatibility and test results](docs/LINUX-1.1-TESTING.md) · [Windows edition](https://github.com/RageGen/FrameInk/tree/main)
 
-**[Download portable EXE](https://github.com/RageGen/FrameInk/releases/latest/download/FrameInk-Portable.exe)** · [Windows installer](https://github.com/RageGen/FrameInk/releases/latest/download/FrameInk-Setup.exe) · [Release notes](https://github.com/RageGen/FrameInk/releases/latest) · [Build from source](#build-and-test)
+![FrameInk annotation toolbar](docs/images/linux-toolbar.png)
 
 ## First capture
 
-![Capture toolbar with region, window, monitor, previous selection, magnifier and guides](docs/images/panel.png)
+Extract the portable x86-64 archive, then run the following commands in the extracted folder.
 
-1. Run `FrameInk-Portable.exe` directly, or use the installer for a Start menu shortcut. Exit any running copy from the notification area before switching editions.
-2. Drag to select an area or click a highlighted window. Press **Esc** to discard the selection and its edits. Press **Esc** again to leave capture mode.
-3. Press **Ctrl+C** to copy or **Ctrl+S** to save. The first save creates `Pictures\FrameInk` unless you chose a different folder.
-
-Left-click the tray icon for another capture. Right-click for capture modes, Settings or Exit. To uninstall the installed edition, run Setup again and choose **No** at the update prompt.
-
-## Capture controls
-
-| Shortcut | Action |
-| --- | --- |
-| **Ctrl+Shift+4** | Select a region. Press Enter for a centered selection. |
-| **Ctrl+Shift+5** | Choose a visible window |
-| **Ctrl+Shift+6** | Choose a monitor |
-| 1 / 2 / 3 | Switch between region, window and monitor before selecting |
-| Space / ~ | Select all screens / active monitor |
-| L | Reuse the last selection on a fresh capture |
-| Z / G / F1 | Toggle magnifier / guides / panel |
-| Shift + drag | Draw a square |
-| Arrow keys / Shift + arrows | Move / resize a selection. Add Ctrl for ten-pixel increments. |
-| Tab / Space | Focus / activate a toolbar control |
-
-## Mark up and share
-
-![Editor with drawing, color, step, blur, redaction, history and export controls](docs/images/toolbar.png)
-
-| Key | Tool |
-| --- | --- |
-| M | Move the crop, or drag its bottom-right handle to resize |
-| A / L | Arrow / line |
-| R / E | Rectangle / ellipse |
-| T / H | Text / highlight. Press Enter to finish text. |
-| S | Place the next numbered marker, starting at 1 |
-| B / P / D | Blur / pixelate / redact |
-| Ctrl+Z / Ctrl+Y | Undo / redo |
-| Ctrl+C / Ctrl+S / Ctrl+Shift+S | Copy / save / save as |
-
-**Ink** and **Marker** select independent colors for new strokes and highlights. **Style** changes stroke width, blur radius or pixel size. Markup moves with the crop.
-
-> [!IMPORTANT]
-> Use **Redact** for confidential details. It paints opaque black over the final output. Blur and pixelation can leave text recognizable. Check placement before sharing.
-
-Window captures include anything covering the window. Protected content may appear blank. Captures stay in memory until exported. Windows clipboard history or synchronization may retain copies. Both editions store preferences in `HKCU\Software\FrameInk`.
-
-## Settings and language
-
-Press **Ctrl+,** during capture or open Settings from the tray. Choose shortcuts, a PNG folder, a capture delay, notifications and a Midnight, Light or System theme.
-
-**Settings → Language** offers System default, English and Русский. The default follows the Windows display language at launch and falls back to English.
-
-**Настройки → Язык** позволяет выбрать «Как в Windows», English или Русский. Нажмите «Сохранить», чтобы применить изменения.
-
-## Build and test
-
-Use Windows 11 x64 with an interactive desktop, PowerShell 7, and the .NET Framework 4.x compiler at `%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe`. The native build uses Rust for the `x86_64-pc-windows-gnu` host. Put `rustc.exe` on PATH or provide it at `toolchain/bin/rustc.exe`. The project uses no external crates or NuGet packages.
-
-Run from the repository root in PowerShell.
-
-```powershell
-rustc -Vv
-./scripts/Test-Cycle.ps1
+```sh
+cd frameink
+./frameink gui
 ```
 
-The test cycle calls `scripts/build.ps1`, tests both editions, compares their PNG output, and verifies packages. Run `./scripts/build.ps1` alone to skip the additional package checks. See [Testing guide](docs/TESTING.md) for manual checks and `build/test-report.json` for local results after a run.
+1. Allow desktop capture if your compositor asks. Drag to select an area or press **Ctrl+A** for the full desktop.
+2. Add arrows, shapes, text, highlights or numbered steps. Use **Shift+D** for opaque redaction. Blur and pixelation can leave sensitive information readable.
+3. Press **Ctrl+C** to copy, **Ctrl+S** to save in Pictures/FrameInk or **Ctrl+Shift+S** to choose a file.
 
-| Generated file | Purpose |
+Running `./frameink` without arguments starts quietly. Use the tray menu or `./frameink config` to open settings. Run `./install.sh` to register the app for your account. Add `--desktop` for a desktop shortcut.
+
+## Capture by keyboard
+
+| Desktop | Setup |
 | --- | --- |
-| `dist/FrameInk-Portable.exe` | Single-file portable edition |
-| `dist/FrameInk-Portable.zip` | Portable EXE and license |
-| `dist/FrameInk-Setup.exe` | Per-user installer for the Rust-backed edition |
+| GNOME Wayland | In Settings, save the Capture shortcut to register **Ctrl+Shift+4** with GNOME. |
+| Other Wayland desktops | Bind the full path to the executable followed by `gui` in desktop keyboard settings. |
+| X11 | Press **Ctrl+Shift+4** while FrameInk is running. Change the binding in Settings. |
 
-## Repository layout
+A tray extension is optional. Window selection and individual monitor capture depend on the desktop. See the [Linux guide](linux/README.md) for portal setup, capture commands and uninstall instructions.
 
-| Directory | Contents |
-| --- | --- |
-| [src/app](src/app) | Windows Forms app, capture overlay and annotation toolbar |
-| [src/core](src/core) | Rust editing history, geometry and pixel effects |
-| [src/portable](src/portable) | Managed implementation for the standalone executable |
-| [src/shared](src/shared) | English and Russian strings and version metadata |
-| [src/installer](src/installer) | Per-user installation and removal |
-| [tools](tools) | Icon generator |
-| [scripts](scripts) | Build, test and package verification scripts |
-| [tests](tests) | Integration and stress tests |
-| [docs](docs) | Test plan and manual acceptance checks |
+## Editing
 
-## License
+Press **P** for pencil, **A** for arrow, **T** for text or **N** for numbered steps. Right-click to choose a color. Scroll to change size. **Space** opens the object list. **Ctrl+Z** undoes a change and **Ctrl+Shift+Z** redoes it.
 
-Copyright © 2026 RageGen. [GNU GPL version 3 only](LICENSE) (`GPL-3.0-only`).
+**Ctrl+Backspace** clears the selection while keeping annotations anchored to the image. **Esc** leaves the active tool or closes capture.
+
+[Settings screenshot](docs/images/linux-settings.png) · [Selection screenshot](docs/images/linux-selection.png) · [Build from source](linux/README.md) · [GPL-3.0 license](LICENSE)

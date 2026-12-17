@@ -4,22 +4,22 @@ Name=FrameInk
 Comment=Capture and annotate screenshots
 Comment[ru]=Снимки экрана и разметка
 Exec=frameink
-Icon=frameink
+Icon=io.github.RageGen.FrameInk-launcher
 Terminal=false
 Categories=Graphics;Utility;
-Actions=Region;Window;Monitor;
+Actions=Paste;Settings;Quit;
 
-[Desktop Action Region]
-Name=Region
-Name[ru]=Область
-Exec=frameink --region
+[Desktop Action Paste]
+Name=Edit clipboard image
+Name[ru]=Изменить снимок из буфера
+Exec=frameink --paste
 
-[Desktop Action Window]
-Name=Window
-Name[ru]=Окно
-Exec=frameink --window
+[Desktop Action Settings]
+Name=Settings
+Name[ru]=Настройки
+Exec=frameink --settings
 
-[Desktop Action Monitor]
-Name=Monitor
-Name[ru]=Монитор
-Exec=frameink --monitor
+[Desktop Action Quit]
+Name=Quit FrameInk
+Name[ru]=Выйти из FrameInk
+Exec=frameink --quit

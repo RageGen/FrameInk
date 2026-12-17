@@ -2,26 +2,31 @@
 import asyncio
 import uuid
 from urllib.parse import urlsplit, unquote
-from PySide6.QtCore import QSocketNotifier, QThread, Signal, QRect
+from PySide6.QtCore import QSocketNotifier, QRect
 from PySide6.QtGui import QImage, QPainter, QGuiApplication
 
 
 def snapshot():
-    screens = QGuiApplication.screens()
+    # X11 window rectangles and exported files use native pixels. Qt screen
+    # sizes are logical, while X11 screen origins remain in desktop pixels.
     bounds = QRect()
-    for screen in screens:
-        bounds |= screen.geometry()
+    captures = []
+    for screen in QGuiApplication.screens():
+        grab = screen.grabWindow(0)
+        if grab.isNull():
+            raise RuntimeError("X11 capture failed")
+        grab.setDevicePixelRatio(1)
+        rect = QRect(screen.geometry().topLeft(),grab.size())
+        captures.append((rect,grab))
+        bounds |= rect
     image = QImage(bounds.size(), QImage.Format.Format_RGB32)
     image.fill(0)
     monitors = []
     with QPainter(image) as painter:
-        for screen in screens:
-            rect = screen.geometry().translated(-bounds.topLeft())
-            monitors.append(rect)
-            grab = screen.grabWindow(0)
-            if grab.isNull():
-                raise RuntimeError("X11 capture failed")
-            painter.drawPixmap(rect, grab)
+        for rect,grab in captures:
+            target = rect.translated(-bounds.topLeft())
+            monitors.append(target)
+            painter.drawPixmap(target.topLeft(),grab)
     return image, monitors
 
 
@@ -91,13 +96,22 @@ class Keys:
         self.conn.close()
 
 
-class Portal(QThread):
-    result = Signal(QImage, str)
+class PortalUnavailable(RuntimeError):
+    """No usable screenshot service. Permission decisions are never retried."""
+
+
+class Portal:
+    parent_window = "wayland:"
+    interactive = False
 
     async def screenshot(self):
         from dbus_next import Message, MessageType, Variant
         from dbus_next.aio import MessageBus
-        bus = await MessageBus().connect()
+        from dbus_next.errors import InvalidAddressError
+        try:
+            bus = await MessageBus().connect()
+        except (OSError,InvalidAddressError,EOFError) as error:
+            raise PortalUnavailable("Session bus unavailable") from error
         token = "frameink" + uuid.uuid4().hex
         destination = "org.freedesktop.portal.Desktop"
         path = "/org/freedesktop/portal/desktop"
@@ -117,9 +131,14 @@ class Portal(QThread):
             if reply.message_type == MessageType.ERROR:
                 raise RuntimeError(str(reply.body))
             reply = await bus.call(Message(destination=destination, path=path,
-                interface=destination + ".Screenshot", member="Screenshot", signature="sa{sv}",
-                body=["", {"handle_token": Variant("s", token), "interactive": Variant("b", self.interactive)}]))
+                interface="org.freedesktop.portal.Screenshot", member="Screenshot", signature="sa{sv}",
+                body=[self.parent_window, {"handle_token": Variant("s", token), "interactive": Variant("b", self.interactive)}]))
             if reply.message_type == MessageType.ERROR:
+                if reply.error_name in {
+                    "org.freedesktop.DBus.Error."+name for name in
+                    ("ServiceUnknown","NameHasNoOwner","UnknownInterface","UnknownMethod","UnknownObject")
+                } or reply.error_name=="org.freedesktop.portal.Error.NotSupported":
+                    raise PortalUnavailable(str(reply.body))
                 raise RuntimeError(str(reply.body))
             expected = reply.body[0]
             status, data = await future
@@ -134,11 +153,12 @@ class Portal(QThread):
             if image.isNull():
                 raise RuntimeError("Cannot open portal screenshot")
             return image
+        except asyncio.CancelledError:
+            # Withdraw a pending picker when the caller times out.
+            from dbus_next import MessageFlag
+            await bus.send(Message(destination=destination, path=expected,
+                interface="org.freedesktop.portal.Request",member="Close",
+                flags=MessageFlag.NO_REPLY_EXPECTED))
+            raise
         finally:
             bus.disconnect()
-
-    def run(self):
-        try:
-            self.result.emit(asyncio.run(asyncio.wait_for(self.screenshot(), 120)), "")
-        except Exception as exc:
-            self.result.emit(QImage(), str(exc) or type(exc).__name__)

@@ -1,7 +1,7 @@
 name: Linux
 on:
   push:
-    paths: ['linux/**', '.github/workflows/linux.yml', 'docs/images/icon.png']
+    paths: ['linux/**', '.github/workflows/linux.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,12 +18,15 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y xvfb xauth xdotool weston libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libxkbcommon-x11-0 libegl1 libgl1 dbus-x11
           python -m pip install -r linux/requirements.txt pyinstaller==6.16.0
+      - name: Capture routing
+        run: python linux/test_capture.py
       - name: X11 integration
         run: timeout 60 xvfb-run -a python linux/test_app.py
       - name: Bundle
         run: |
-          pyinstaller --collect-submodules Xlib --noconfirm --onedir --name frameink --add-data docs/images/icon.png:. linux/frameink.py
-          cp LICENSE linux/frameink.desktop linux/install.sh linux/README.md docs/images/icon.png dist/frameink/
+          pyinstaller --collect-submodules Xlib --noconfirm --onedir --name frameink --add-data linux/icon.png:. linux/frameink.py
+          cp LICENSE linux/frameink.desktop linux/install.sh linux/uninstall.sh linux/README.md linux/icon.png linux/icon.svg dist/frameink/
+          cp -R linux/icons dist/frameink/
           chmod +x dist/frameink/install.sh
           HOME=$(mktemp -d) dist/frameink/install.sh
           pip freeze > dist/frameink/dependencies.txt
@@ -31,6 +34,7 @@ jobs:
           python -c "import pathlib,shutil,sysconfig; root=pathlib.Path(sysconfig.get_path('purelib')); [shutil.copytree(d, pathlib.Path('dist/frameink/licenses')/d.name) for d in root.glob('*.dist-info')]"
           timeout 30 xvfb-run -a dist/frameink/frameink --smoke
           timeout 35 xvfb-run -a bash linux/test_binary.sh
+          timeout 35 xvfb-run -a -s "-screen 0 1440x900x24" bash linux/test_markup.sh
       - name: Wayland integration
         run: |
           export XDG_RUNTIME_DIR=$(mktemp -d)
