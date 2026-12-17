@@ -36,10 +36,11 @@ static partial class Ink {
         try {seal(data.Scan0,(IntPtr)data.Stride,result.Width,result.Height);}
         finally {result.UnlockBits(data);}
     }
-    public static Bitmap Render(Bitmap frame,Rectangle area,Mark[] commands=null){
+    public static Bitmap Render(Bitmap frame,Rectangle area,Mark[] commands=null,Action<Bitmap> prepare=null){
         var result=frame.Clone(area,PixelFormat.Format32bppArgb);
         try{
             bool expensive;
+            if(prepare!=null)prepare(result);
             PaintMarks(result,commands??Snapshot(out expensive),labels.ToArray(),null);
             ApplyMasks(result);
             return result;
@@ -65,6 +66,7 @@ partial class Studio {
         bar.Enabled=true;
     }
     void ShowPreview(Bitmap result){
+        FillGaps(result);
         var previous=preview;
         preview=result;RememberPreview();
         if(previous!=null)previous.Dispose();
@@ -76,6 +78,8 @@ partial class Studio {
         revision++;
         failedPreview=false;
         picker.Hide();lastRegion=area;lastRegion.Offset(desktop.Location);
+        lastSections.Clear();
+        foreach(var item in sections){var r=item;r.Offset(desktop.Location);lastSections.Add(r);}
         bool expensive;
         // A new non-filter mark can be drawn directly over an unchanged crop.
         // Never reuse a stale preview, and always seal the redactions again.
@@ -84,7 +88,7 @@ partial class Studio {
             var mark=Ink.command((UIntPtr)(uint)(Ink.count-1));
             if(mark.kind!=11&&mark.kind!=12){
                 using(var g=Graphics.FromImage(preview))Ink.Draw(g,mark);
-                Ink.ApplyMasks(preview);
+                Ink.ApplyMasks(preview);FillGaps(preview);
                 RememberPreview();LayoutBar();Invalidate();return;
             }
         }
@@ -94,7 +98,7 @@ partial class Studio {
             LayoutBar();Invalidate();
             if(!rendering)RenderLatest();
         }else{
-            ShowPreview(Ink.Render(frame,area,commands));
+            ShowPreview(Ink.Render(frame,area,commands,FillGaps));
         }
     }
     // One worker at a time. Superseded requests share one pending slot.
@@ -108,6 +112,7 @@ partial class Studio {
                 var commands=Ink.Snapshot(out expensive);
                 var text=Ink.labels.ToArray();
                 work=frame.Clone(area,PixelFormat.Format32bppArgb);
+                FillGaps(work);
                 await Task.Run(()=>Ink.PaintMarks(work,commands,text,()=>revision!=version));
                 if(version!=revision||IsDisposed)continue;
                 Ink.ApplyMasks(work);

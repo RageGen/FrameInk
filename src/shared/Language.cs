@@ -17,6 +17,15 @@ static class Lang {
         return Russian&&Translations.TryGetValue(english,out localized)?localized:english;
     }
     static readonly Dictionary<string,string> Translations=new Dictionary<string,string>{
+        {"Sections","Секции"},
+        {"Sections (4) • Click a pane or drag to capture","Секции (4) • Щёлкните по панели или выделите область мышью"},
+        {"Click a section or drag a region","Щёлкните по секции или выделите область"},
+        {"Multi","Несколько"},
+        {"Multi (U) • Select several regions, then press Enter","Несколько (U) • Выделите области и нажмите Enter"},
+        {"Click or drag • Shift/Ctrl + click to split • Right-click removes • Enter to edit","Щелчок или растягивание • Shift/Ctrl + щелчок делит • Правая кнопка удаляет • Enter для разметки"},
+        {"Controls","Элементы"},
+        {"Click a control or window","Щёлкните по элементу или окну"},
+        {"Target controls inside windows (C) • Click to fit, drag for a custom area","Выбор элементов внутри окон (C) • Щелчок по границам элемента, перетаскивание для своей области"},
         {"Disabled","Отключено"},
         {"Disable","Отключить"},
         {"Restore defaults","Сбросить сочетания"},

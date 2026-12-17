@@ -32,10 +32,24 @@ Open **Settings** from the tray or press **Ctrl+,** during capture. Click the cu
 | 1 / 2 / 3 | Switch between region, window and monitor before selecting |
 | Space / ~ | Select all screens / active monitor |
 | L | Reuse the last selection on a fresh capture |
+| 4 | **Sections** highlights panes and buttons inside a window. Click one or drag a custom rectangle to capture immediately. |
+| C | Switch between Region and Sections during capture, or toggle control snapping in the editor |
+| U | **Multi** keeps several rectangles for one combined screenshot |
 | Z / G / F1 | Toggle magnifier / guides / panel |
 | Shift + drag | Draw a square |
 | Arrow keys / Shift + arrows | Move / resize a selection. Add Ctrl for ten-pixel increments. |
 | Tab / Space | Focus / activate a toolbar control |
+
+## Select several sections
+
+For a single pane, press **4** and click it. The normal editor opens on release without confirmation.
+
+For several panes in one screenshot, press **U** or choose **Multi**. Click panes or drag to add rectangles. To divide an existing selection, press **U** before adding annotations.
+
+- **Shift + click** splits a rectangle vertically at the pointer. **Ctrl + click** splits it horizontally.
+- Drag inside a rectangle to move it or drag its bottom-right corner to resize. Right-click a section to remove it.
+- Press **Enter** or choose **Multi** again to annotate. Click with Blur or another area tool to fit that section. Press **Esc** to return to the section layout and discard edits.
+- Copy or save creates one image that preserves the layout. Gaps are filled with opaque dark pixels. **L** reuses the layout on a fresh capture.
 
 ## Mark up and share
 
@@ -51,6 +65,10 @@ Open **Settings** from the tray or press **Ctrl+,** during capture. Click the cu
 | B / P / D | Blur / pixelate / redact |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
 | Ctrl+C / Ctrl+S / Ctrl+Shift+S | Copy / save / save as |
+
+**Click to fit.** Select Blur, Pixelate, Highlight, Redact, Box or Ellipse. Hover to preview the target and click to apply the tool within the crop. Drag to draw your own area. Press **Ctrl+Z** to undo.
+
+Use **Sections** during capture or **Controls** while editing to target the deepest visible native Windows control under the pointer. Press **1** during capture to restore ordinary region selection. Custom-drawn apps may expose only a single surface. In that case, use Region mode and drag.
 
 **Ink** and **Marker** select independent colors for new strokes and highlights. **Style** changes stroke width, blur radius or pixel size. Markup moves with the crop.
 

@@ -62,6 +62,8 @@ class ToolButton : Button {
                 case 23:for(int i=0;i<4;i++){g.DrawLines(p,new[]{new Point(-8,-3),new Point(-8,-8),new Point(-3,-8)});g.RotateTransform(90);}break;
                 case 24:g.DrawArc(p,-7,-7,14,14,-135,300);g.DrawLine(p,0,0,0,-4);g.DrawLine(p,0,0,3,2);g.DrawLines(p,new[]{new Point(-7,-8),new Point(-7,-4),new Point(-3,-4)});break;
                 case 25:g.DrawEllipse(p,-8,-8,12,12);g.DrawLine(p,3,3,8,8);g.DrawLine(p,-5,-2,1,-2);g.DrawLine(p,-2,-5,-2,1);break;
+                case 28:g.DrawRectangle(p,-9,-7,7,14);g.DrawRectangle(p,2,-7,7,5);g.DrawRectangle(p,2,2,7,5);break;
+                case 27:g.DrawRectangle(p,-9,-7,18,14);g.DrawLine(p,-9,-3,9,-3);g.FillRectangle(fill,-6,0,6,5);break;
                 case 26:g.DrawEllipse(p,-6,-6,12,12);for(int i=0;i<4;i++){g.DrawLine(p,0,-9,0,-3);g.RotateTransform(90);}break;
                 case 0:
                     g.DrawLine(p,-9,0,9,0);g.DrawLine(p,0,-9,0,9);
